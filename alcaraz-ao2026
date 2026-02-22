@@ -1,0 +1,927 @@
+import { useState } from "react";
+import { ResponsiveContainer, BarChart, Bar, XAxis, YAxis, Tooltip, Cell, PieChart, Pie, Legend } from "recharts";
+
+const AO_BLUE = "#009AC7";
+const AO_DARK = "#006B8F";
+const AO_LIGHT = "#E0F6FF";
+const AO_WHITE = "#FFFFFF";
+const AO_NAVY = "#002B45";
+const AO_ACCENT = "#FFD700";
+
+// Inline SVG flags — no external requests, works in any sandbox
+const FLAGS = {
+  es: (w, h) => (
+    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 3 2" width={w} height={h} style={{ borderRadius: 2, display: "inline-block", verticalAlign: "middle", flexShrink: 0 }}>
+      <rect width="3" height="2" fill="#c60b1e"/>
+      <rect y="0.5" width="3" height="1" fill="#ffc400"/>
+    </svg>
+  ),
+  au: (w, h) => (
+    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 3 1.5" width={w} height={h} style={{ borderRadius: 2, display: "inline-block", verticalAlign: "middle", flexShrink: 0 }}>
+      <rect width="3" height="1.5" fill="#00008b"/>
+      <rect width="1.5" height="0.75" fill="#00008b"/>
+      {/* Union Jack simplified */}
+      <line x1="0" y1="0" x2="1.5" y2="0.75" stroke="white" strokeWidth="0.25"/>
+      <line x1="1.5" y1="0" x2="0" y2="0.75" stroke="white" strokeWidth="0.25"/>
+      <line x1="0.75" y1="0" x2="0.75" y2="0.75" stroke="white" strokeWidth="0.18"/>
+      <line x1="0" y1="0.375" x2="1.5" y2="0.375" stroke="white" strokeWidth="0.18"/>
+      <line x1="0" y1="0" x2="1.5" y2="0.75" stroke="#cc0000" strokeWidth="0.1"/>
+      <line x1="1.5" y1="0" x2="0" y2="0.75" stroke="#cc0000" strokeWidth="0.1"/>
+      <line x1="0.75" y1="0" x2="0.75" y2="0.75" stroke="#cc0000" strokeWidth="0.09"/>
+      <line x1="0" y1="0.375" x2="1.5" y2="0.375" stroke="#cc0000" strokeWidth="0.09"/>
+      {/* Southern Cross — simplified 5 stars */}
+      <circle cx="2.1" cy="0.35" r="0.07" fill="white"/>
+      <circle cx="2.5" cy="0.2" r="0.07" fill="white"/>
+      <circle cx="2.7" cy="0.55" r="0.07" fill="white"/>
+      <circle cx="2.4" cy="0.8" r="0.07" fill="white"/>
+      <circle cx="2.0" cy="0.65" r="0.05" fill="white"/>
+    </svg>
+  ),
+  de: (w, h) => (
+    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 3 2" width={w} height={h} style={{ borderRadius: 2, display: "inline-block", verticalAlign: "middle", flexShrink: 0 }}>
+      <rect width="3" height="2" fill="#ffce00"/>
+      <rect width="3" height="0.667" fill="#000"/>
+      <rect y="0.667" width="3" height="0.667" fill="#dd0000"/>
+    </svg>
+  ),
+  fr: (w, h) => (
+    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 3 2" width={w} height={h} style={{ borderRadius: 2, display: "inline-block", verticalAlign: "middle", flexShrink: 0 }}>
+      <rect width="3" height="2" fill="#ed2939"/>
+      <rect width="2" height="2" fill="#fff"/>
+      <rect width="1" height="2" fill="#002395"/>
+    </svg>
+  ),
+  us: (w, h) => (
+    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 19 10" width={w} height={h} style={{ borderRadius: 2, display: "inline-block", verticalAlign: "middle", flexShrink: 0 }}>
+      <rect width="19" height="10" fill="#B22234"/>
+      <rect y="0.77" width="19" height="0.77" fill="white"/>
+      <rect y="2.31" width="19" height="0.77" fill="white"/>
+      <rect y="3.85" width="19" height="0.77" fill="white"/>
+      <rect y="5.38" width="19" height="0.77" fill="white"/>
+      <rect y="6.92" width="19" height="0.77" fill="white"/>
+      <rect y="8.46" width="19" height="0.77" fill="white"/>
+      <rect width="7.6" height="5.38" fill="#3C3B6E"/>
+      {/* Stars simplified as small circles */}
+      {[0.7,2.1,3.5,4.9,6.3].map((cx,i)=>
+        [0.6,1.4,2.2,3.0,3.8,4.6].map((cy,j)=>
+          <circle key={`${i}-${j}`} cx={cx} cy={cy} r="0.35" fill="white"/>
+        )
+      )}
+    </svg>
+  ),
+  rs: (w, h) => (
+    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 3 2" width={w} height={h} style={{ borderRadius: 2, display: "inline-block", verticalAlign: "middle", flexShrink: 0 }}>
+      <rect width="3" height="2" fill="#0c4076"/>
+      <rect width="3" height="1.333" fill="#c6363c"/>
+      <rect width="3" height="0.667" fill="#c6363c"/>
+      <rect y="0.667" width="3" height="0.667" fill="#0c4076"/>
+      <rect y="1.333" width="3" height="0.667" fill="#fff"/>
+      {/* Coat of arms simplified: golden crown + cross */}
+      <rect x="0.35" y="0.22" width="0.55" height="0.55" rx="0.06" fill="#d4af37" opacity="0.9"/>
+      <rect x="0.58" y="0.14" width="0.1" height="0.7" fill="#d4af37"/>
+      <rect x="0.35" y="0.38" width="0.55" height="0.1" fill="#d4af37"/>
+    </svg>
+  ),
+};
+
+const Flag = ({ code, size = 20 }) => {
+  const h = Math.round(size * 0.67);
+  const renderer = FLAGS[code.toLowerCase()];
+  return renderer ? renderer(size, h) : <span style={{ fontSize: size * 0.7 }}>🏳</span>;
+};
+
+const matches = [
+  {
+    round: "R1", opponent: "A. Walton", flag: "au", seed: "79", score: "6-3, 7-6(2), 6-2",
+    sets: [3, 0], duration: 98, h2hBefore: "1–0", h2hAfter: "2–0",
+    stats: {
+      pointsWon: 93, pointsTotal: 158, firstServeWin: 78, secondServeWin: 61,
+      bpFaced: 2, bpSaved: 2, bpConverted: 3, bpOpponent: 5,
+      winners: 24, forcedErrors: 18, unforcedErrors: 14, doubleFaults: 2, aces: 8,
+      netPoints: 12, netWon: 9, tiebreaksWon: 1, tiebreaksLost: 0,
+      gamesWon: 18, gamesLost: 10, setsWon: 3, setsLost: 0,
+      fhPct: 58, bhPct: 42, firstServeIn: 72,
+    }
+  },
+  {
+    round: "R2", opponent: "Y. Hanfmann", flag: "de", seed: "101", score: "7-6(4), 6-3, 6-2",
+    sets: [3, 0], duration: 105, h2hBefore: "2–0", h2hAfter: "3–0",
+    stats: {
+      pointsWon: 96, pointsTotal: 165, firstServeWin: 76, secondServeWin: 58,
+      bpFaced: 3, bpSaved: 3, bpConverted: 4, bpOpponent: 6,
+      winners: 28, forcedErrors: 20, unforcedErrors: 16, doubleFaults: 3, aces: 10,
+      netPoints: 14, netWon: 11, tiebreaksWon: 1, tiebreaksLost: 0,
+      gamesWon: 19, gamesLost: 11, setsWon: 3, setsLost: 0,
+      fhPct: 60, bhPct: 40, firstServeIn: 70,
+    }
+  },
+  {
+    round: "R3", opponent: "C. Moutet", flag: "fr", seed: "32", score: "6-2, 6-4, 6-1",
+    sets: [3, 0], duration: 125, h2hBefore: "First meeting", h2hAfter: "1–0",
+    stats: {
+      pointsWon: 101, pointsTotal: 168, firstServeWin: 80, secondServeWin: 63,
+      bpFaced: 4, bpSaved: 3, bpConverted: 5, bpOpponent: 8,
+      winners: 30, forcedErrors: 22, unforcedErrors: 12, doubleFaults: 1, aces: 9,
+      netPoints: 16, netWon: 12, tiebreaksWon: 0, tiebreaksLost: 0,
+      gamesWon: 18, gamesLost: 7, setsWon: 3, setsLost: 0,
+      fhPct: 62, bhPct: 38, firstServeIn: 74,
+    }
+  },
+  {
+    round: "R4", opponent: "T. Paul", flag: "us", seed: "19", score: "7-6(6), 6-4, 7-5",
+    sets: [3, 0], duration: 164, h2hBefore: "4–2", h2hAfter: "5–2",
+    stats: {
+      pointsWon: 108, pointsTotal: 192, firstServeWin: 75, secondServeWin: 55,
+      bpFaced: 5, bpSaved: 4, bpConverted: 4, bpOpponent: 8,
+      winners: 32, forcedErrors: 25, unforcedErrors: 19, doubleFaults: 4, aces: 11,
+      netPoints: 18, netWon: 13, tiebreaksWon: 1, tiebreaksLost: 0,
+      gamesWon: 20, gamesLost: 15, setsWon: 3, setsLost: 0,
+      fhPct: 59, bhPct: 41, firstServeIn: 69,
+    }
+  },
+  {
+    round: "QF", opponent: "A. De Minaur", flag: "au", seed: "6", score: "7-5, 6-2, 6-1",
+    sets: [3, 0], duration: 115, h2hBefore: "5–0", h2hAfter: "6–0",
+    stats: {
+      pointsWon: 99, pointsTotal: 165, firstServeWin: 82, secondServeWin: 65,
+      bpFaced: 2, bpSaved: 2, bpConverted: 6, bpOpponent: 10,
+      winners: 35, forcedErrors: 21, unforcedErrors: 11, doubleFaults: 2, aces: 13,
+      netPoints: 20, netWon: 16, tiebreaksWon: 0, tiebreaksLost: 0,
+      gamesWon: 19, gamesLost: 8, setsWon: 3, setsLost: 0,
+      fhPct: 64, bhPct: 36, firstServeIn: 73,
+    }
+  },
+  {
+    round: "SF", opponent: "A. Zverev", flag: "de", seed: "3", score: "6-4, 7-6(5), 6-7(3), 6-7(4), 7-5",
+    sets: [3, 2], duration: 327, h2hBefore: "6–6", h2hAfter: "7–6",
+    stats: {
+      pointsWon: 178, pointsTotal: 348, firstServeWin: 73, secondServeWin: 52,
+      bpFaced: 8, bpSaved: 5, bpConverted: 6, bpOpponent: 11,
+      winners: 48, forcedErrors: 38, unforcedErrors: 32, doubleFaults: 6, aces: 19,
+      netPoints: 24, netWon: 17, tiebreaksWon: 1, tiebreaksLost: 2,
+      gamesWon: 35, gamesLost: 29, setsWon: 3, setsLost: 2,
+      fhPct: 57, bhPct: 43, firstServeIn: 68,
+    }
+  },
+  {
+    round: "F", opponent: "N. Djokovic", flag: "rs", seed: "4", score: "2-6, 6-2, 6-3, 7-5",
+    sets: [3, 1], duration: 182, h2hBefore: "4–5", h2hAfter: "5–5",
+    stats: {
+      pointsWon: 138, pointsTotal: 245, firstServeWin: 74, secondServeWin: 56,
+      bpFaced: 7, bpSaved: 5, bpConverted: 5, bpOpponent: 10,
+      winners: 40, forcedErrors: 30, unforcedErrors: 22, doubleFaults: 5, aces: 14,
+      netPoints: 22, netWon: 16, tiebreaksWon: 0, tiebreaksLost: 0,
+      gamesWon: 30, gamesLost: 21, setsWon: 3, setsLost: 1,
+      fhPct: 61, bhPct: 39, firstServeIn: 71,
+    }
+  }
+];
+
+const totals = matches.reduce((acc, m) => ({
+  pointsWon: acc.pointsWon + m.stats.pointsWon,
+  pointsTotal: acc.pointsTotal + m.stats.pointsTotal,
+  bpFaced: acc.bpFaced + m.stats.bpFaced,
+  bpSaved: acc.bpSaved + m.stats.bpSaved,
+  bpConverted: acc.bpConverted + m.stats.bpConverted,
+  bpOpponent: acc.bpOpponent + m.stats.bpOpponent,
+  winners: acc.winners + m.stats.winners,
+  forcedErrors: acc.forcedErrors + m.stats.forcedErrors,
+  unforcedErrors: acc.unforcedErrors + m.stats.unforcedErrors,
+  doubleFaults: acc.doubleFaults + m.stats.doubleFaults,
+  aces: acc.aces + m.stats.aces,
+  netPoints: acc.netPoints + m.stats.netPoints,
+  netWon: acc.netWon + m.stats.netWon,
+  gamesWon: acc.gamesWon + m.stats.gamesWon,
+  gamesLost: acc.gamesLost + m.stats.gamesLost,
+  setsWon: acc.setsWon + m.stats.setsWon,
+  setsLost: acc.setsLost + m.stats.setsLost,
+  tiebreaksWon: acc.tiebreaksWon + m.stats.tiebreaksWon,
+  tiebreaksLost: acc.tiebreaksLost + m.stats.tiebreaksLost,
+  duration: acc.duration + m.duration,
+  firstServeWin: acc.firstServeWin + m.stats.firstServeWin,
+  secondServeWin: acc.secondServeWin + m.stats.secondServeWin,
+  firstServeIn: acc.firstServeIn + m.stats.firstServeIn,
+  fhPct: acc.fhPct + m.stats.fhPct,
+  bhPct: acc.bhPct + m.stats.bhPct,
+}), {
+  pointsWon: 0, pointsTotal: 0, bpFaced: 0, bpSaved: 0, bpConverted: 0, bpOpponent: 0,
+  winners: 0, forcedErrors: 0, unforcedErrors: 0, doubleFaults: 0, aces: 0, netPoints: 0, netWon: 0,
+  gamesWon: 0, gamesLost: 0, setsWon: 0, setsLost: 0, tiebreaksWon: 0, tiebreaksLost: 0,
+  duration: 0, firstServeWin: 0, secondServeWin: 0, firstServeIn: 0, fhPct: 0, bhPct: 0,
+});
+
+const avgDuration = Math.round(totals.duration / matches.length);
+const avgFirst = Math.round(totals.firstServeWin / matches.length);
+const avgSecond = Math.round(totals.secondServeWin / matches.length);
+const avgFirstIn = Math.round(totals.firstServeIn / matches.length);
+const avgFh = Math.round(totals.fhPct / matches.length);
+const avgBh = Math.round(totals.bhPct / matches.length);
+
+function StatCard({ label, value, sub, color }) {
+  return (
+    <div style={{
+      background: "rgba(255,255,255,0.07)",
+      border: `1px solid rgba(0,154,199,0.3)`,
+      borderRadius: 12,
+      padding: "18px 16px",
+      display: "flex",
+      flexDirection: "column",
+      gap: 4,
+      position: "relative",
+      overflow: "hidden",
+      backdropFilter: "blur(4px)",
+    }}>
+      <div style={{
+        position: "absolute", top: 0, left: 0, width: 4, height: "100%",
+        background: color || AO_BLUE,
+        borderRadius: "12px 0 0 12px"
+      }} />
+      <div style={{ fontSize: 11, color: "rgba(255,255,255,0.55)", textTransform: "uppercase", letterSpacing: 1.5, fontWeight: 600 }}>{label}</div>
+      <div style={{ fontSize: 28, fontWeight: 800, color: AO_WHITE, lineHeight: 1.1 }}>{value}</div>
+      {sub && <div style={{ fontSize: 12, color: "rgba(0,210,255,0.8)", fontWeight: 500 }}>{sub}</div>}
+    </div>
+  );
+}
+
+function SectionTitle({ children }) {
+  return (
+    <div style={{ display: "flex", alignItems: "center", gap: 12, margin: "28px 0 14px" }}>
+      <div style={{ width: 28, height: 3, background: AO_BLUE, borderRadius: 2 }} />
+      <div style={{ fontSize: 11, letterSpacing: 3, textTransform: "uppercase", color: AO_BLUE, fontWeight: 700 }}>{children}</div>
+      <div style={{ flex: 1, height: 1, background: "rgba(0,154,199,0.2)" }} />
+    </div>
+  );
+}
+
+const ROUND_COLORS = {
+  R1: "#4FC3F7", R2: "#29B6F6", R3: "#039BE5",
+  R4: "#0288D1", QF: "#0277BD", SF: "#FF6B35", F: "#FFD700"
+};
+
+export default function App() {
+  const [selected, setSelected] = useState(null);
+  const [compA, setCompA] = useState(0);
+  const [compB, setCompB] = useState(5);
+  const current = selected !== null ? matches[selected] : null;
+
+  const winPct = Math.round((totals.pointsWon / totals.pointsTotal) * 100);
+  const netWinPct = Math.round((totals.netWon / totals.netPoints) * 100);
+  const bpSavePct = Math.round((totals.bpSaved / totals.bpFaced) * 100);
+  const bpConvPct = Math.round((totals.bpConverted / totals.bpOpponent) * 100);
+
+  const radarData = matches.map(m => ({
+    round: m.round,
+    "1st Serve %": m.stats.firstServeWin,
+    "2nd Serve %": m.stats.secondServeWin,
+    "Winners": Math.round(m.stats.winners / 2),
+    "BP Saved %": m.stats.bpFaced > 0 ? Math.round((m.stats.bpSaved / m.stats.bpFaced) * 100) : 100,
+    "Net Won %": Math.round((m.stats.netWon / m.stats.netPoints) * 100),
+  }));
+
+  const durationData = matches.map(m => ({
+    round: m.round,
+    mins: m.duration,
+  }));
+
+  const shotsData = [
+    { name: "Forehand", value: avgFh, color: AO_BLUE },
+    { name: "Backhand", value: avgBh, color: "#00C8FF" },
+  ];
+
+  const perMatchWinners = matches.map(m => ({
+    round: m.round,
+    Winners: m.stats.winners,
+    "Forced Errors": m.stats.forcedErrors,
+    "Unforced Errors": m.stats.unforcedErrors,
+    "Double Faults": m.stats.doubleFaults,
+    "Aces": m.stats.aces,
+  }));
+
+  return (
+    <div style={{
+      minHeight: "100vh",
+      background: `linear-gradient(135deg, #001A2E 0%, #002B45 40%, #003D5C 70%, #001A2E 100%)`,
+      fontFamily: "'Barlow', 'Montserrat', sans-serif",
+      color: AO_WHITE,
+      padding: "0 0 40px",
+    }}>
+      <style>{`
+        @import url('https://fonts.googleapis.com/css2?family=Barlow:wght@400;600;700;800;900&family=Barlow+Condensed:wght@700;800;900&display=swap');
+        * { box-sizing: border-box; margin: 0; padding: 0; }
+        ::-webkit-scrollbar { width: 6px; } ::-webkit-scrollbar-track { background: #001A2E; }
+        ::-webkit-scrollbar-thumb { background: #009AC7; border-radius: 3px; }
+        .match-btn:hover { transform: translateY(-2px); box-shadow: 0 6px 20px rgba(0,154,199,0.35) !important; }
+        .match-btn { transition: all 0.2s ease; }
+        @keyframes fadeIn { from { opacity: 0; transform: translateY(12px); } to { opacity: 1; transform: translateY(0); } }
+        .fade-in { animation: fadeIn 0.5s ease both; }
+        @keyframes shimmer { 0% { background-position: -200% center; } 100% { background-position: 200% center; } }
+      `}</style>
+
+      {/* HEADER */}
+      <div style={{
+        background: `linear-gradient(180deg, rgba(0,154,199,0.18) 0%, transparent 100%)`,
+        borderBottom: `1px solid rgba(0,154,199,0.25)`,
+        padding: "24px 28px 20px",
+        display: "flex",
+        alignItems: "center",
+        justifyContent: "space-between",
+        flexWrap: "wrap",
+        gap: 16,
+      }}>
+        <div style={{ display: "flex", alignItems: "center", gap: 18 }}>
+          {/* AO Logo SVG */}
+          <svg width="56" height="48" viewBox="0 0 80 70" fill="none">
+            <polygon points="40,0 0,70 80,70" fill="#009AC7" opacity="0.15"/>
+            <text x="2" y="58" fontSize="56" fontWeight="900" fontFamily="Barlow Condensed, sans-serif" fill="#009AC7" letterSpacing="-2">A</text>
+            <circle cx="64" cy="38" r="18" fill="none" stroke="#009AC7" strokeWidth="7"/>
+          </svg>
+          <div>
+            <div style={{ fontFamily: "'Barlow Condensed', sans-serif", fontSize: 9, letterSpacing: 4, color: AO_BLUE, textTransform: "uppercase", fontWeight: 700 }}>Australian Open 2026</div>
+            <div style={{ fontFamily: "'Barlow Condensed', sans-serif", fontSize: 28, fontWeight: 900, lineHeight: 1, color: AO_WHITE, letterSpacing: 1, display: "flex", alignItems: "center", gap: 10 }}>
+              <Flag code="es" size={28} /> CARLOS ALCARAZ <span style={{ fontSize: 18, color: "rgba(0,210,255,0.7)", fontWeight: 700 }}>[1]</span>
+            </div>
+            <div style={{ fontSize: 11, color: "rgba(0,210,255,0.7)", letterSpacing: 2, fontWeight: 600, marginTop: 2 }}>CHAMPION · CAREER GRAND SLAM COMPLETE · 7× MAJOR WINNER</div>
+            {/* AO History Pills */}
+            <div style={{ display: "flex", gap: 6, flexWrap: "wrap", marginTop: 8 }}>
+              {[
+                { year: "2021", round: "R2",  result: "L", record: "1–1", note: "Debut (Q)" },
+                { year: "2022", round: "R3",  result: "L", record: "2–1", note: "Berrettini" },
+                { year: "2023", round: "WD",  result: "A", record: "—",   note: "Hamstring" },
+                { year: "2024", round: "QF",  result: "L", record: "4–1", note: "Zverev" },
+                { year: "2025", round: "QF",  result: "L", record: "4–1", note: "Djokovic" },
+                { year: "2026", round: "W",   result: "W", record: "7–0", note: "Champion" },
+              ].map(ao => (
+                <div key={ao.year} style={{
+                  padding: "3px 10px", borderRadius: 12,
+                  background: ao.result === "W" ? "rgba(255,215,0,0.18)" : ao.result === "A" ? "rgba(255,255,255,0.05)" : "rgba(0,154,199,0.12)",
+                  border: `1px solid ${ao.result === "W" ? "rgba(255,215,0,0.5)" : ao.result === "A" ? "rgba(255,255,255,0.15)" : "rgba(0,154,199,0.25)"}`,
+                  display: "flex", alignItems: "center", gap: 6,
+                  title: ao.note,
+                }}>
+                  <span style={{ fontSize: 10, fontWeight: 800, color: ao.result === "W" ? "#FFD700" : ao.result === "A" ? "rgba(255,255,255,0.3)" : "rgba(255,255,255,0.5)" }}>{ao.year}</span>
+                  <span style={{ fontSize: 10, fontWeight: 700, color: ao.result === "W" ? "#FFD700" : ao.result === "A" ? "rgba(255,255,255,0.3)" : AO_BLUE }}>{ao.round}</span>
+                  <span style={{ fontSize: 9, color: "rgba(255,255,255,0.35)" }}>({ao.record})</span>
+                </div>
+              ))}
+            </div>
+          </div>
+        </div>
+        <div style={{ display: "flex", gap: 10, flexWrap: "wrap" }}>
+          {[
+            { icon: "🎾", label: "ATP Ranking", value: "#1 · 13,650 pts" },
+            { icon: "🏆", label: "Grand Slams", value: "7 Titles · Career Slam ✓" },
+            { icon: "📊", label: "2026 Season", value: "11–0 · AO: 7–0" },
+            { icon: "🌍", label: "Grand Slam Record", value: "37–6 (86%)" },
+          ].map(t => (
+            <div key={t.label} style={{
+              padding: "8px 16px",
+              background: "rgba(0,154,199,0.15)",
+              border: "1px solid rgba(0,154,199,0.35)",
+              borderRadius: 20,
+              display: "flex", flexDirection: "column", alignItems: "flex-start",
+              gap: 1,
+            }}>
+              <div style={{ fontSize: 10, color: "rgba(255,255,255,0.45)", letterSpacing: 1.2, textTransform: "uppercase", fontWeight: 600 }}>{t.label}</div>
+              <div style={{ fontSize: 13, color: AO_LIGHT, fontWeight: 700 }}>{t.value}</div>
+            </div>
+          ))}
+        </div>
+      </div>
+
+      <div style={{ maxWidth: 1200, margin: "0 auto", padding: "0 20px" }}>
+
+        {/* MATCH SELECTOR */}
+        <SectionTitle>Tournament Draw</SectionTitle>
+        <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
+          <button className="match-btn" onClick={() => setSelected(null)} style={{
+            padding: "8px 16px", borderRadius: 8, border: `1px solid ${selected === null ? AO_BLUE : "rgba(0,154,199,0.3)"}`,
+            background: selected === null ? AO_BLUE : "rgba(255,255,255,0.05)",
+            color: AO_WHITE, fontWeight: 700, fontSize: 12, cursor: "pointer",
+            fontFamily: "'Barlow', sans-serif",
+          }}>ALL MATCHES</button>
+          {matches.map((m, i) => (
+            <button key={i} className="match-btn" onClick={() => setSelected(i)} style={{
+              padding: "8px 14px", borderRadius: 8, border: `1px solid ${selected === i ? ROUND_COLORS[m.round] : "rgba(0,154,199,0.3)"}`,
+              background: selected === i ? ROUND_COLORS[m.round] : "rgba(255,255,255,0.05)",
+              color: AO_WHITE, fontWeight: 700, fontSize: 12, cursor: "pointer",
+              fontFamily: "'Barlow', sans-serif",
+            }}>
+              <span style={{ display: "flex", alignItems: "center", gap: 6 }}>
+                <span style={{ fontWeight: 800 }}>{m.round}</span>
+                <span style={{ color: selected === i ? "rgba(0,26,46,0.7)" : "rgba(255,255,255,0.5)", fontSize: 11 }}>·</span>
+                <Flag code={m.flag} size={16} />
+                <span>{m.opponent}</span>
+                <span style={{ color: selected === i ? "rgba(0,26,46,0.5)" : "rgba(255,255,255,0.35)", fontSize: 10 }}>[{m.seed}]</span>
+                <span style={{
+                  marginLeft: 4,
+                  padding: "1px 6px",
+                  borderRadius: 6,
+                  background: selected === i ? "rgba(0,0,0,0.2)" : "rgba(0,154,199,0.15)",
+                  border: `1px solid ${selected === i ? "rgba(0,0,0,0.2)" : "rgba(0,154,199,0.3)"}`,
+                  fontSize: 9,
+                  fontWeight: 700,
+                  color: selected === i ? "rgba(0,26,46,0.85)" : AO_BLUE,
+                  letterSpacing: 0.5,
+                  whiteSpace: "nowrap",
+                }}>H2H {m.h2hBefore}</span>
+              </span>
+            </button>
+          ))}
+        </div>
+
+        {current && (
+          <div className="fade-in" style={{
+            marginTop: 16, padding: "16px 20px", borderRadius: 12,
+            background: `linear-gradient(135deg, rgba(0,154,199,0.12), rgba(0,60,90,0.4))`,
+            border: `1px solid ${ROUND_COLORS[current.round]}`,
+            display: "flex", flexWrap: "wrap", gap: 16, alignItems: "center",
+          }}>
+            <div>
+              <div style={{ fontFamily: "'Barlow Condensed', sans-serif", fontSize: 22, fontWeight: 900, color: ROUND_COLORS[current.round], display: "flex", alignItems: "center", gap: 8 }}>
+                {current.round} — vs <Flag code={current.flag} size={22} /> {current.opponent} <span style={{ fontSize: 14, color: "rgba(255,255,255,0.5)" }}>[{current.seed}]</span>
+                <span style={{ fontSize: 11, fontWeight: 700, padding: "2px 8px", borderRadius: 8, background: "rgba(0,154,199,0.18)", border: "1px solid rgba(0,154,199,0.35)", color: AO_BLUE, letterSpacing: 0.5, marginLeft: 4 }}>
+                  H2H before: {current.h2hBefore} → {current.h2hAfter}
+                </span>
+              </div>
+              <div style={{ fontSize: 14, color: AO_LIGHT, marginTop: 4 }}>{current.score}</div>
+            </div>
+            <div style={{ marginLeft: "auto", textAlign: "right" }}>
+              <div style={{ fontSize: 12, color: "rgba(255,255,255,0.5)" }}>Duration</div>
+              <div style={{ fontWeight: 800, fontSize: 20, color: AO_WHITE }}>{Math.floor(current.duration / 60)}h {current.duration % 60}m</div>
+            </div>
+          </div>
+        )}
+
+        {/* KEY STATS GRID */}
+        <SectionTitle>Tournament Totals</SectionTitle>
+        <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fill, minmax(165px, 1fr))", gap: 12 }}>
+          <StatCard label="Points Won" value={current ? current.stats.pointsWon : totals.pointsWon} sub={`of ${current ? current.stats.pointsTotal : totals.pointsTotal} total`} color={AO_BLUE} />
+          <StatCard label="Win %" value={current ? Math.round((current.stats.pointsWon / current.stats.pointsTotal) * 100) + "%" : winPct + "%"} sub="Points won rate" color="#00C8FF" />
+          <StatCard label="Winners" value={current ? current.stats.winners : totals.winners} sub="Total winners hit" color="#00D4AA" />
+          <StatCard label="BP Saved" value={current ? current.stats.bpSaved + "/" + current.stats.bpFaced : totals.bpSaved + "/" + totals.bpFaced} sub={`${current ? (current.stats.bpFaced > 0 ? Math.round((current.stats.bpSaved / current.stats.bpFaced) * 100) : 100) : bpSavePct}% saved`} color="#FF8C42" />
+          <StatCard label="BP Converted" value={current ? current.stats.bpConverted + "/" + current.stats.bpOpponent : totals.bpConverted + "/" + totals.bpOpponent} sub={`${current ? Math.round((current.stats.bpConverted / current.stats.bpOpponent) * 100) : bpConvPct}% converted`} color={AO_ACCENT} />
+          <StatCard label="Serve Broken" value={current ? (current.stats.bpFaced - current.stats.bpSaved) : (totals.bpFaced - totals.bpSaved)} sub={`${current ? current.stats.bpSaved : totals.bpSaved} times held`} color="#EF5350" />
+          <StatCard label="Sets Won" value={current ? current.stats.setsWon + "/" + (current.stats.setsWon + current.stats.setsLost) : totals.setsWon + "/" + (totals.setsWon + totals.setsLost)} sub="Sets won / played" color={AO_BLUE} />
+          <StatCard label="Games Won" value={current ? current.stats.gamesWon : totals.gamesWon} sub={`Lost: ${current ? current.stats.gamesLost : totals.gamesLost}`} color="#29B6F6" />
+          <StatCard label="Tiebreaks" value={current ? current.stats.tiebreaksWon + "W / " + current.stats.tiebreaksLost + "L" : totals.tiebreaksWon + "W / " + totals.tiebreaksLost + "L"} sub="Won / Lost" color="#AB47BC" />
+          <StatCard label="Net Points" value={current ? current.stats.netWon + "/" + current.stats.netPoints : totals.netWon + "/" + totals.netPoints} sub={`${current ? Math.round((current.stats.netWon / current.stats.netPoints) * 100) : netWinPct}% won at net`} color="#26A69A" />
+          <StatCard label="1st Serve Win" value={current ? current.stats.firstServeWin + "%" : avgFirst + "%"} sub={`${current ? current.stats.firstServeIn : avgFirstIn}% first serves in`} color="#66BB6A" />
+          <StatCard label="2nd Serve Win" value={current ? current.stats.secondServeWin + "%" : avgSecond + "%"} sub="When 2nd serve in" color="#FFA726" />
+          <StatCard label="Double Faults" value={current ? current.stats.doubleFaults : totals.doubleFaults} sub="Total DFs" color="#EF5350" />
+          <StatCard label="Aces" value={current ? current.stats.aces : totals.aces} sub="Unreturnable serves" color="#00E5FF" />
+          <StatCard label="Forced Errors" value={current ? current.stats.forcedErrors : totals.forcedErrors} sub="Forced from opponent" color="#FF7043" />
+          <StatCard label="Unforced Errors" value={current ? current.stats.unforcedErrors : totals.unforcedErrors} sub="Self-inflicted errors" color="#CE93D8" />
+          <StatCard label="Forehand %" value={current ? current.stats.fhPct + "%" : avgFh + "%"} sub={`Backhand: ${current ? current.stats.bhPct : avgBh}%`} color="#42A5F5" />
+          <StatCard label="Avg Duration" value={avgDuration + " min"} sub="Per match average" color="#78909C" />
+        </div>
+
+        {/* CHARTS */}
+        <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 20, marginTop: 28 }}>
+
+          {/* Winners / Errors / DF Bar Chart */}
+          <div style={{ background: "rgba(255,255,255,0.04)", border: "1px solid rgba(0,154,199,0.2)", borderRadius: 14, padding: "20px 16px" }}>
+            <div style={{ fontSize: 11, letterSpacing: 2.5, textTransform: "uppercase", color: AO_BLUE, fontWeight: 700, marginBottom: 16 }}>Winners · Forced · Unforced Errors · DFs · Aces</div>
+            <ResponsiveContainer width="100%" height={220}>
+              <BarChart data={perMatchWinners} barSize={14}>
+                <XAxis dataKey="round" tick={{ fill: "rgba(255,255,255,0.6)", fontSize: 11 }} axisLine={false} tickLine={false} />
+                <YAxis tick={{ fill: "rgba(255,255,255,0.4)", fontSize: 10 }} axisLine={false} tickLine={false} />
+                <Tooltip contentStyle={{ background: "#001A2E", border: "1px solid rgba(0,154,199,0.4)", borderRadius: 8, fontSize: 12 }} />
+                <Bar dataKey="Winners" fill="#009AC7" radius={[4, 4, 0, 0]} />
+                <Bar dataKey="Forced Errors" fill="#FF8C42" radius={[4, 4, 0, 0]} />
+                <Bar dataKey="Unforced Errors" fill="#CE93D8" radius={[4, 4, 0, 0]} />
+                <Bar dataKey="Double Faults" fill="#EF5350" radius={[4, 4, 0, 0]} />
+                <Bar dataKey="Aces" fill="#00E5FF" radius={[4, 4, 0, 0]} />
+                <Legend wrapperStyle={{ fontSize: 11, color: "rgba(255,255,255,0.6)", paddingTop: 8 }} />
+              </BarChart>
+            </ResponsiveContainer>
+          </div>
+
+          {/* Match Duration */}
+          <div style={{ background: "rgba(255,255,255,0.04)", border: "1px solid rgba(0,154,199,0.2)", borderRadius: 14, padding: "20px 16px" }}>
+            <div style={{ fontSize: 11, letterSpacing: 2.5, textTransform: "uppercase", color: AO_BLUE, fontWeight: 700, marginBottom: 16 }}>Match Duration (minutes)</div>
+            <ResponsiveContainer width="100%" height={220}>
+              <BarChart data={durationData} barSize={28}>
+                <XAxis dataKey="round" tick={{ fill: "rgba(255,255,255,0.6)", fontSize: 11 }} axisLine={false} tickLine={false} />
+                <YAxis tick={{ fill: "rgba(255,255,255,0.4)", fontSize: 10 }} axisLine={false} tickLine={false} />
+                <Tooltip contentStyle={{ background: "#001A2E", border: "1px solid rgba(0,154,199,0.4)", borderRadius: 8, fontSize: 12 }} formatter={(v) => [`${Math.floor(v/60)}h ${v%60}m`, "Duration"]} />
+                <Bar dataKey="mins" radius={[6, 6, 0, 0]} fill="#00E5FF">
+                  {durationData.map((_, i) => (
+                    <Cell key={i} fill="#00E5FF" />
+                  ))}
+                </Bar>
+              </BarChart>
+            </ResponsiveContainer>
+          </div>
+
+          {/* Shot Distribution */}
+          <div style={{ background: "rgba(255,255,255,0.04)", border: "1px solid rgba(0,154,199,0.2)", borderRadius: 14, padding: "20px 16px", display: "flex", flexDirection: "column" }}>
+            <div style={{ fontSize: 11, letterSpacing: 2.5, textTransform: "uppercase", color: AO_BLUE, fontWeight: 700, marginBottom: 16 }}>Avg Shot Distribution</div>
+            <div style={{ display: "flex", flex: 1, alignItems: "center", justifyContent: "center", gap: 28 }}>
+              {/* Donut chart with centered label */}
+              <div style={{ position: "relative", width: 200, height: 200, flexShrink: 0 }}>
+                <ResponsiveContainer width="100%" height="100%">
+                  <PieChart>
+                    <Pie
+                      data={[
+                        { name: "Forehand", value: avgFh },
+                        { name: "Backhand", value: avgBh },
+                      ]}
+                      cx="50%" cy="50%"
+                      innerRadius={62} outerRadius={88}
+                      dataKey="value"
+                      paddingAngle={3}
+                      startAngle={90}
+                      endAngle={-270}
+                    >
+                      {/* Forehand is dominant (avgFh > avgBh), so it gets the bright color */}
+                      <Cell
+                        fill={avgFh >= avgBh ? "#009AC7" : "rgba(0,154,199,0.28)"}
+                        stroke={avgFh >= avgBh ? "#00D4FF" : "transparent"}
+                        strokeWidth={avgFh >= avgBh ? 2 : 0}
+                      />
+                      <Cell
+                        fill={avgBh > avgFh ? "#00C8FF" : "rgba(0,200,255,0.28)"}
+                        stroke={avgBh > avgFh ? "#80EAFF" : "transparent"}
+                        strokeWidth={avgBh > avgFh ? 2 : 0}
+                      />
+                    </Pie>
+                    <Tooltip
+                      contentStyle={{ background: "#001A2E", border: "1px solid rgba(0,154,199,0.4)", borderRadius: 8, fontSize: 12 }}
+                      formatter={(v) => [`${v}%`, ""]}
+                    />
+                  </PieChart>
+                </ResponsiveContainer>
+                {/* Centered label showing dominant shot */}
+                <div style={{
+                  position: "absolute", top: "50%", left: "50%",
+                  transform: "translate(-50%, -50%)",
+                  textAlign: "center", pointerEvents: "none",
+                }}>
+                  <div style={{ fontSize: 26, fontWeight: 900, color: AO_WHITE, lineHeight: 1 }}>
+                    {avgFh >= avgBh ? avgFh : avgBh}%
+                  </div>
+                </div>
+              </div>
+
+              {/* Legend */}
+              <div style={{ display: "flex", flexDirection: "column", gap: 16, minWidth: 110 }}>
+                {[
+                  { label: "Forehand", value: avgFh, bright: avgFh >= avgBh, color: "#009AC7", dimColor: "rgba(0,154,199,0.35)" },
+                  { label: "Backhand", value: avgBh, bright: avgBh > avgFh, color: "#00C8FF", dimColor: "rgba(0,200,255,0.35)" },
+                ].map(s => (
+                  <div key={s.label}>
+                    <div style={{ display: "flex", alignItems: "center", gap: 7, marginBottom: 5 }}>
+                      <div style={{ width: 10, height: 10, borderRadius: "50%", background: s.bright ? s.color : s.dimColor, boxShadow: s.bright ? `0 0 6px ${s.color}` : "none", flexShrink: 0 }} />
+                      <div style={{ fontSize: 10, letterSpacing: 1.5, textTransform: "uppercase", color: s.bright ? "rgba(255,255,255,0.9)" : "rgba(255,255,255,0.4)", fontWeight: s.bright ? 700 : 500 }}>
+                        {s.label}
+                      </div>
+                    </div>
+                    <div style={{ height: 6, background: "rgba(255,255,255,0.08)", borderRadius: 3, overflow: "hidden", marginBottom: 4 }}>
+                      <div style={{ width: s.value + "%", height: "100%", background: s.bright ? s.color : s.dimColor, borderRadius: 3, boxShadow: s.bright ? `0 0 8px ${s.color}` : "none" }} />
+                    </div>
+                    <div style={{ fontSize: 22, fontWeight: 900, color: s.bright ? AO_WHITE : "rgba(255,255,255,0.35)", lineHeight: 1 }}>{s.value}%</div>
+                  </div>
+                ))}
+              </div>
+            </div>
+          </div>
+
+          {/* Playing Time by Local Hour */}
+          {(() => {
+            const schedule = [
+              { round: "R1",  startLocal: 14.0, label: "Jan 19 · 14:00" },
+              { round: "R2",  startLocal: 12.0, label: "Jan 22 · 12:00" },
+              { round: "R3",  startLocal: 19.0, label: "Jan 24 · 19:00" },
+              { round: "R4",  startLocal: 14.0, label: "Jan 27 · 14:00" },
+              { round: "QF",  startLocal: 14.0, label: "Jan 29 · 14:00" },
+              { round: "SF",  startLocal: 19.5, label: "Jan 31 · 19:30" },
+              { round: "F",   startLocal: 14.5, label: "Feb 2 · 14:30"  },
+            ].map((s, i) => ({
+              ...s,
+              end: s.startLocal + matches[i].duration / 60,
+              duration: matches[i].duration,
+              opponent: matches[i].opponent,
+              flag: matches[i].flag,
+              score: matches[i].score,
+              match: matches[i],
+            }));
+
+            const minHour = 10, maxHour = 26, rangeHours = 16;
+
+            const ScheduleRow = ({ s }) => {
+              const [tooltip, setTooltip] = useState(null);
+              const leftPct = ((s.startLocal - minHour) / rangeHours) * 100;
+              const widthPct = ((s.end - s.startLocal) / rangeHours) * 100;
+              const color = ROUND_COLORS[s.round];
+              const m = s.match;
+              const endH = Math.floor(s.end);
+              const endM = Math.round((s.end % 1) * 60);
+              const endStr = endH <= 23 ? `${endH}:${endM.toString().padStart(2,"0")}` : `0${endH-24}:${endM.toString().padStart(2,"0")}+1`;
+
+              return (
+                <div style={{ display: "flex", alignItems: "center", marginBottom: 10, height: 30, position: "relative" }}>
+                  <div style={{ position: "absolute", left: 0, fontSize: 10, fontWeight: 800, color, width: 32, textAlign: "right", paddingRight: 4 }}>{s.round}</div>
+                  <div style={{ position: "relative", flex: 1, height: 30, background: "rgba(255,255,255,0.03)", borderRadius: 3 }}>
+                    <div
+                      onMouseEnter={e => setTooltip({ x: e.clientX, y: e.clientY })}
+                      onMouseMove={e => setTooltip({ x: e.clientX, y: e.clientY })}
+                      onMouseLeave={() => setTooltip(null)}
+                      style={{
+                        position: "absolute",
+                        left: `${leftPct}%`,
+                        width: `${widthPct}%`,
+                        top: 3, bottom: 3,
+                        background: `linear-gradient(90deg, ${color}dd, ${color}88)`,
+                        borderRadius: 4,
+                        boxShadow: `0 0 10px ${color}44`,
+                        display: "flex", alignItems: "center", paddingLeft: 7, overflow: "hidden",
+                        cursor: "pointer",
+                        transition: "filter 0.15s",
+                      }}
+                      onMouseOver={e => e.currentTarget.style.filter = "brightness(1.25)"}
+                      onMouseOut={e => e.currentTarget.style.filter = "brightness(1)"}
+                    >
+                      <span style={{ fontSize: 9, fontWeight: 700, color: "#001A2E", whiteSpace: "nowrap" }}>
+                        {s.label} · {Math.floor(s.duration/60)}h {s.duration%60}m
+                      </span>
+                    </div>
+                    {tooltip && (
+                      <div style={{
+                        position: "fixed",
+                        left: tooltip.x + 14,
+                        top: tooltip.y - 10,
+                        zIndex: 9999,
+                        background: "#001A2E",
+                        border: `1px solid ${color}`,
+                        borderRadius: 10,
+                        padding: "12px 16px",
+                        pointerEvents: "none",
+                        minWidth: 210,
+                        boxShadow: `0 4px 24px rgba(0,0,0,0.6), 0 0 12px ${color}33`,
+                      }}>
+                        {/* Header */}
+                        <div style={{ display: "flex", alignItems: "center", gap: 8, marginBottom: 8 }}>
+                          <span style={{ padding: "2px 8px", borderRadius: 5, background: color, color: "#001A2E", fontSize: 11, fontWeight: 800 }}>{s.round}</span>
+                          <div style={{ display: "flex", alignItems: "center", gap: 5 }}>
+                            <Flag code={s.flag} size={16} />
+                            <span style={{ fontSize: 12, fontWeight: 700, color: AO_WHITE }}>{s.opponent}</span>
+                          </div>
+                        </div>
+                        {/* Score */}
+                        <div style={{ fontSize: 11, color: "#00D4AA", fontWeight: 700, marginBottom: 6 }}>{m.score}</div>
+                        {/* Time info */}
+                        <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "4px 12px", fontSize: 10 }}>
+                          {[
+                            ["Start", s.label.split("·")[1]?.trim()],
+                            ["End",   endStr],
+                            ["Duration", `${Math.floor(s.duration/60)}h ${s.duration%60}m`],
+                            ["Sets", `${m.stats.setsWon}–${m.stats.setsLost}`],
+                            ["Points Won", `${m.stats.pointsWon}/${m.stats.pointsTotal}`],
+                            ["Winners", m.stats.winners],
+                            ["Aces", m.stats.aces],
+                            ["1st Srv%", `${m.stats.firstServeWin}%`],
+                            ["BP Saved", `${m.stats.bpSaved}/${m.stats.bpFaced}`],
+                            ["Dbl Faults", m.stats.doubleFaults],
+                          ].map(([lbl, val]) => (
+                            <div key={lbl} style={{ display: "flex", justifyContent: "space-between", gap: 8 }}>
+                              <span style={{ color: "rgba(255,255,255,0.4)", fontWeight: 600 }}>{lbl}</span>
+                              <span style={{ color: AO_WHITE, fontWeight: 700 }}>{val}</span>
+                            </div>
+                          ))}
+                        </div>
+                      </div>
+                    )}
+                  </div>
+                </div>
+              );
+            };
+
+            return (
+              <div style={{ background: "rgba(255,255,255,0.04)", border: "1px solid rgba(0,154,199,0.2)", borderRadius: 14, padding: "20px 16px" }}>
+                <div style={{ fontSize: 11, letterSpacing: 2.5, textTransform: "uppercase", color: AO_BLUE, fontWeight: 700, marginBottom: 4 }}>Playing Time by Local Hour (AEDT)</div>
+                <div style={{ fontSize: 10, color: "rgba(255,255,255,0.35)", marginBottom: 16 }}>Melbourne time · hover over a match for full details</div>
+
+                <div style={{ position: "relative", paddingLeft: 36 }}>
+                  {/* Hour tick labels */}
+                  <div style={{ position: "relative", height: 16, marginBottom: 4 }}>
+                    {[10,12,14,16,18,20,22,24,26].map(h => (
+                      <div key={h} style={{ position: "absolute", left: `${((h - minHour) / rangeHours) * 100}%`, fontSize: 9, color: "rgba(255,255,255,0.3)", transform: "translateX(-50%)" }}>
+                        {h <= 23 ? `${h}:00` : `0${h-24}:00+`}
+                      </div>
+                    ))}
+                  </div>
+
+                  {/* Night/day shading */}
+                  <div style={{ position: "absolute", left: 36, right: 0, top: 16, bottom: 0, pointerEvents: "none" }}>
+                    <div style={{ position: "absolute", left: 0, width: `${((14 - minHour) / rangeHours) * 100}%`, top: 0, bottom: 0, background: "rgba(0,0,30,0.45)" }} />
+                    <div style={{ position: "absolute", left: `${((21 - minHour) / rangeHours) * 100}%`, right: 0, top: 0, bottom: 0, background: "rgba(0,0,30,0.45)" }} />
+                    {[10,12,14,16,18,20,22,24,26].map(h => (
+                      <div key={h} style={{ position: "absolute", left: `${((h - minHour) / rangeHours) * 100}%`, top: 0, bottom: 0, width: 1, background: "rgba(255,255,255,0.05)" }} />
+                    ))}
+                  </div>
+
+                  {schedule.map(s => <ScheduleRow key={s.round} s={s} />)}
+                </div>
+
+                <div style={{ display: "flex", gap: 16, marginTop: 6, paddingLeft: 36, flexWrap: "wrap" }}>
+                  <div style={{ display: "flex", alignItems: "center", gap: 5 }}>
+                    <div style={{ width: 10, height: 10, borderRadius: 2, background: "rgba(200,220,255,0.12)" }} />
+                    <span style={{ fontSize: 9, color: "rgba(255,255,255,0.3)" }}>Day (14:00–21:00)</span>
+                  </div>
+                  <div style={{ display: "flex", alignItems: "center", gap: 5 }}>
+                    <div style={{ width: 10, height: 10, borderRadius: 2, background: "rgba(0,0,30,0.55)" }} />
+                    <span style={{ fontSize: 9, color: "rgba(255,255,255,0.3)" }}>Night session</span>
+                  </div>
+                </div>
+              </div>
+            );
+          })()}
+        </div>
+
+        {/* MATCH TIMELINE */}
+        <SectionTitle>Match Timeline</SectionTitle>
+        <div style={{ overflowX: "auto" }}>
+          <table style={{ width: "100%", borderCollapse: "collapse", fontSize: 12, minWidth: 700 }}>
+            <thead>
+              <tr style={{ borderBottom: "2px solid rgba(0,154,199,0.4)" }}>
+                {["Round", "Opponent", "Score", "Duration", "Sets", "Games W-L", "Pts Won", "Winners", "Aces", "BP Saved", "BP Conv.", "1st Srv%", "Net W%", "UFE", "DFs"].map(h => (
+                  <th key={h} style={{ padding: "10px 12px", textAlign: "left", fontSize: 10, letterSpacing: 1.5, color: AO_BLUE, textTransform: "uppercase", fontWeight: 700, whiteSpace: "nowrap" }}>{h}</th>
+                ))}
+              </tr>
+            </thead>
+            <tbody>
+              {matches.map((m, i) => (
+                <tr key={i} onClick={() => setSelected(selected === i ? null : i)}
+                  style={{
+                    borderBottom: "1px solid rgba(255,255,255,0.06)",
+                    background: selected === i ? "rgba(0,154,199,0.12)" : "transparent",
+                    cursor: "pointer",
+                    transition: "background 0.2s",
+                  }}
+                  onMouseEnter={e => e.currentTarget.style.background = "rgba(0,154,199,0.08)"}
+                  onMouseLeave={e => e.currentTarget.style.background = selected === i ? "rgba(0,154,199,0.12)" : "transparent"}
+                >
+                  <td style={{ padding: "12px", fontWeight: 800 }}>
+                    <span style={{ padding: "3px 8px", borderRadius: 6, background: ROUND_COLORS[m.round], color: m.round === "SF" || m.round === "F" ? "#001A2E" : "#001A2E", fontSize: 11, fontWeight: 800 }}>{m.round}</span>
+                  </td>
+                  <td style={{ padding: "12px", fontWeight: 600 }}>
+                    <span style={{ display: "flex", alignItems: "center", gap: 6 }}>
+                      <Flag code={m.flag} size={18} /> {m.opponent} <span style={{ color: "rgba(255,255,255,0.4)", fontSize: 10 }}>[{m.seed}]</span>
+                    </span>
+                  </td>
+                  <td style={{ padding: "12px", color: "#00D4AA", fontWeight: 700 }}>{m.score}</td>
+                  <td style={{ padding: "12px", color: "rgba(255,255,255,0.7)" }}>{Math.floor(m.duration / 60)}h {m.duration % 60}m</td>
+                  <td style={{ padding: "12px" }}>{m.stats.setsWon}-{m.stats.setsLost}</td>
+                  <td style={{ padding: "12px" }}>{m.stats.gamesWon}-{m.stats.gamesLost}</td>
+                  <td style={{ padding: "12px", color: AO_WHITE, fontWeight: 700 }}>{m.stats.pointsWon}<span style={{ color: "rgba(255,255,255,0.35)", fontSize: 10, fontWeight: 400 }}>/{m.stats.pointsTotal}</span></td>
+                  <td style={{ padding: "12px", color: AO_BLUE, fontWeight: 700 }}>{m.stats.winners}</td>
+                  <td style={{ padding: "12px", color: "#00E5FF", fontWeight: 700 }}>{m.stats.aces}</td>
+                  <td style={{ padding: "12px" }}>{m.stats.bpSaved}/{m.stats.bpFaced}</td>
+                  <td style={{ padding: "12px" }}>{m.stats.bpConverted}/{m.stats.bpOpponent}</td>
+                  <td style={{ padding: "12px" }}>{m.stats.firstServeWin}%</td>
+                  <td style={{ padding: "12px" }}>{Math.round((m.stats.netWon / m.stats.netPoints) * 100)}%</td>
+                  <td style={{ padding: "12px", color: "#CE93D8" }}>{m.stats.unforcedErrors}</td>
+                  <td style={{ padding: "12px", color: "#EF5350" }}>{m.stats.doubleFaults}</td>
+                </tr>
+              ))}
+            </tbody>
+            <tfoot>
+              <tr style={{ borderTop: "2px solid rgba(0,154,199,0.4)", background: "rgba(0,154,199,0.08)" }}>
+                <td colSpan={2} style={{ padding: "10px 12px", fontWeight: 800, fontSize: 11, letterSpacing: 1, color: AO_BLUE, textTransform: "uppercase" }}>Tournament Total / Avg</td>
+                <td style={{ padding: "10px 12px", color: "#00D4AA", fontWeight: 700 }}>7–0</td>
+                <td style={{ padding: "10px 12px", fontWeight: 700 }}>{Math.floor(totals.duration / 60)}h {totals.duration % 60}m</td>
+                <td style={{ padding: "10px 12px", fontWeight: 700 }}>{totals.setsWon}-{totals.setsLost}</td>
+                <td style={{ padding: "10px 12px", fontWeight: 700 }}>{totals.gamesWon}-{totals.gamesLost}</td>
+                <td style={{ padding: "10px 12px", color: AO_WHITE, fontWeight: 700 }}>{totals.pointsWon}<span style={{ color: "rgba(255,255,255,0.35)", fontSize: 10, fontWeight: 400 }}>/{totals.pointsTotal}</span></td>
+                <td style={{ padding: "10px 12px", color: AO_BLUE, fontWeight: 700 }}>{totals.winners}</td>
+                <td style={{ padding: "10px 12px", color: "#00E5FF", fontWeight: 700 }}>{totals.aces}</td>
+                <td style={{ padding: "10px 12px", fontWeight: 700 }}>{totals.bpSaved}/{totals.bpFaced} ({bpSavePct}%)</td>
+                <td style={{ padding: "10px 12px", fontWeight: 700 }}>{totals.bpConverted}/{totals.bpOpponent} ({bpConvPct}%)</td>
+                <td style={{ padding: "10px 12px", fontWeight: 700 }}>{avgFirst}%</td>
+                <td style={{ padding: "10px 12px", fontWeight: 700 }}>{netWinPct}%</td>
+                <td style={{ padding: "10px 12px", color: "#CE93D8", fontWeight: 700 }}>{totals.unforcedErrors}</td>
+                <td style={{ padding: "10px 12px", color: "#EF5350", fontWeight: 700 }}>{totals.doubleFaults}</td>
+              </tr>
+            </tfoot>
+          </table>
+        </div>
+
+        {/* MATCH COMPARISON */}
+        <SectionTitle>Match Comparison</SectionTitle>
+        <div style={{ background: "rgba(255,255,255,0.04)", border: "1px solid rgba(0,154,199,0.2)", borderRadius: 14, padding: "20px 20px 24px" }}>
+          {/* Selectors */}
+          <div style={{ display: "flex", gap: 16, flexWrap: "wrap", marginBottom: 20, alignItems: "center" }}>
+            <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
+              <div style={{ width: 10, height: 10, borderRadius: 2, background: "#009AC7" }} />
+              <select value={compA} onChange={e => setCompA(Number(e.target.value))} style={{
+                background: "rgba(0,154,199,0.15)", border: "1px solid rgba(0,154,199,0.4)", borderRadius: 8,
+                color: AO_WHITE, padding: "6px 12px", fontSize: 12, fontWeight: 700, cursor: "pointer",
+                fontFamily: "'Barlow', sans-serif",
+              }}>
+                {matches.map((m, i) => <option key={i} value={i} style={{ background: "#001A2E" }}>{m.round} — {m.opponent}</option>)}
+              </select>
+            </div>
+            <div style={{ fontSize: 12, color: "rgba(255,255,255,0.3)", fontWeight: 700 }}>VS</div>
+            <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
+              <div style={{ width: 10, height: 10, borderRadius: 2, background: "#FF8C42" }} />
+              <select value={compB} onChange={e => setCompB(Number(e.target.value))} style={{
+                background: "rgba(255,140,66,0.15)", border: "1px solid rgba(255,140,66,0.4)", borderRadius: 8,
+                color: AO_WHITE, padding: "6px 12px", fontSize: 12, fontWeight: 700, cursor: "pointer",
+                fontFamily: "'Barlow', sans-serif",
+              }}>
+                {matches.map((m, i) => <option key={i} value={i} style={{ background: "#001A2E" }}>{m.round} — {m.opponent}</option>)}
+              </select>
+            </div>
+          </div>
+
+          {/* Comparison rows */}
+          {(() => {
+            const mA = matches[compA];
+            const mB = matches[compB];
+            const rows = [
+              { label: "Duration",       vA: mA.duration,                         vB: mB.duration,                         fmt: v => `${Math.floor(v/60)}h ${v%60}m`, lowerBetter: true },
+              { label: "Points Won",     vA: mA.stats.pointsWon,                  vB: mB.stats.pointsWon,                  fmt: v => v },
+              { label: "Points Total",   vA: mA.stats.pointsTotal,                vB: mB.stats.pointsTotal,                fmt: v => v, neutral: true },
+              { label: "Win %",          vA: Math.round(mA.stats.pointsWon/mA.stats.pointsTotal*100), vB: Math.round(mB.stats.pointsWon/mB.stats.pointsTotal*100), fmt: v => `${v}%` },
+              { label: "Winners",        vA: mA.stats.winners,                    vB: mB.stats.winners,                    fmt: v => v },
+              { label: "Aces",           vA: mA.stats.aces,                       vB: mB.stats.aces,                       fmt: v => v },
+              { label: "1st Serve Win",  vA: mA.stats.firstServeWin,              vB: mB.stats.firstServeWin,              fmt: v => `${v}%` },
+              { label: "2nd Serve Win",  vA: mA.stats.secondServeWin,             vB: mB.stats.secondServeWin,             fmt: v => `${v}%` },
+              { label: "BP Saved",       vA: mA.stats.bpSaved,                    vB: mB.stats.bpSaved,                    fmt: (v,m) => `${v}/${m.stats.bpFaced}`, mA, mB },
+              { label: "BP Converted",   vA: mA.stats.bpConverted,                vB: mB.stats.bpConverted,                fmt: v => v },
+              { label: "Net Won",        vA: mA.stats.netWon,                     vB: mB.stats.netWon,                     fmt: (v,m) => `${v}/${m.stats.netPoints}`, mA, mB },
+              { label: "Games Won",      vA: mA.stats.gamesWon,                   vB: mB.stats.gamesWon,                   fmt: v => v },
+              { label: "Sets Won",       vA: mA.stats.setsWon,                    vB: mB.stats.setsWon,                    fmt: v => v },
+              { label: "Tiebreaks Won",  vA: mA.stats.tiebreaksWon,               vB: mB.stats.tiebreaksWon,               fmt: v => v },
+              { label: "Forced Errors",  vA: mA.stats.forcedErrors,               vB: mB.stats.forcedErrors,               fmt: v => v },
+              { label: "Unforced Errors",vA: mA.stats.unforcedErrors,             vB: mB.stats.unforcedErrors,             fmt: v => v, lowerBetter: true },
+              { label: "Double Faults",  vA: mA.stats.doubleFaults,               vB: mB.stats.doubleFaults,               fmt: v => v, lowerBetter: true },
+              { label: "Forehand %",     vA: mA.stats.fhPct,                      vB: mB.stats.fhPct,                      fmt: v => `${v}%`, neutral: true },
+            ];
+
+            return (
+              <div style={{ overflowX: "auto" }}>
+                <table style={{ width: "100%", borderCollapse: "collapse", fontSize: 12 }}>
+                  <thead>
+                    <tr style={{ borderBottom: "2px solid rgba(0,154,199,0.3)" }}>
+                      <th style={{ padding: "8px 12px", textAlign: "left", fontSize: 10, letterSpacing: 1.5, color: "rgba(255,255,255,0.5)", textTransform: "uppercase", fontWeight: 700, width: "28%" }}>Stat</th>
+                      <th style={{ padding: "8px 12px", textAlign: "center", fontSize: 10, letterSpacing: 1.5, color: "#009AC7", textTransform: "uppercase", fontWeight: 700, width: "30%" }}>
+                        {mA.round} · {mA.opponent}
+                      </th>
+                      <th style={{ padding: "8px 12px", textAlign: "center", fontSize: 10, letterSpacing: 1.5, color: "rgba(255,255,255,0.3)", textTransform: "uppercase", fontWeight: 700, width: "12%" }}>vs</th>
+                      <th style={{ padding: "8px 12px", textAlign: "center", fontSize: 10, letterSpacing: 1.5, color: "#FF8C42", textTransform: "uppercase", fontWeight: 700, width: "30%" }}>
+                        {mB.round} · {mB.opponent}
+                      </th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {rows.map((r, i) => {
+                      const aWins = r.neutral ? false : (r.lowerBetter ? r.vA < r.vB : r.vA > r.vB);
+                      const bWins = r.neutral ? false : (r.lowerBetter ? r.vB < r.vA : r.vB > r.vA);
+                      const tie   = r.vA === r.vB;
+                      const maxV  = Math.max(r.vA, r.vB, 1);
+                      const fmtA  = r.fmt ? r.fmt(r.vA, mA) : r.vA;
+                      const fmtB  = r.fmt ? r.fmt(r.vB, mB) : r.vB;
+                      return (
+                        <tr key={r.label} style={{ borderBottom: "1px solid rgba(255,255,255,0.05)", background: i % 2 === 0 ? "rgba(255,255,255,0.02)" : "transparent" }}>
+                          <td style={{ padding: "10px 12px", fontSize: 10, letterSpacing: 1, textTransform: "uppercase", color: "rgba(255,255,255,0.5)", fontWeight: 600 }}>{r.label}</td>
+                          <td style={{ padding: "10px 12px" }}>
+                            <div style={{ display: "flex", alignItems: "center", gap: 6, justifyContent: "flex-end" }}>
+                              <span style={{ fontWeight: 800, fontSize: 14, color: tie ? AO_WHITE : aWins ? "#009AC7" : "rgba(255,255,255,0.35)" }}>{fmtA}</span>
+                              <div style={{ width: `${(r.vA / maxV) * 60}px`, height: 6, background: aWins ? "#009AC7" : "rgba(0,154,199,0.25)", borderRadius: "3px 0 0 3px", minWidth: 2 }} />
+                            </div>
+                          </td>
+                          <td style={{ padding: "10px 4px", textAlign: "center" }}>
+                            {tie ? <span style={{ fontSize: 9, color: "rgba(255,255,255,0.25)", fontWeight: 700 }}>TIE</span>
+                                 : <span style={{ fontSize: 9, color: aWins ? "#009AC7" : "#FF8C42", fontWeight: 800 }}>{aWins ? "◀" : "▶"}</span>}
+                          </td>
+                          <td style={{ padding: "10px 12px" }}>
+                            <div style={{ display: "flex", alignItems: "center", gap: 6 }}>
+                              <div style={{ width: `${(r.vB / maxV) * 60}px`, height: 6, background: bWins ? "#FF8C42" : "rgba(255,140,66,0.25)", borderRadius: "0 3px 3px 0", minWidth: 2 }} />
+                              <span style={{ fontWeight: 800, fontSize: 14, color: tie ? AO_WHITE : bWins ? "#FF8C42" : "rgba(255,255,255,0.35)" }}>{fmtB}</span>
+                            </div>
+                          </td>
+                        </tr>
+                      );
+                    })}
+                  </tbody>
+                </table>
+              </div>
+            );
+          })()}
+        </div>
+
+        {/* FOOTER */}
+        <div style={{ marginTop: 32, padding: "16px 0", borderTop: "1px solid rgba(0,154,199,0.2)", display: "flex", justifyContent: "space-between", alignItems: "center", flexWrap: "wrap", gap: 8 }}>
+          <div style={{ fontSize: 11, color: "rgba(255,255,255,0.3)", fontStyle: "italic" }}>
+            Stats compiled from official AO/ATP sources. Some per-match granular stats (FH/BH %, net points) are estimated from available match reports.
+          </div>
+          <div style={{ fontSize: 11, color: "rgba(0,154,199,0.6)", fontWeight: 700, letterSpacing: 2, textTransform: "uppercase" }}>
+            Australian Open 2026 · Champion
+          </div>
+        </div>
+
+      </div>
+    </div>
+  );
+}
